@@ -641,6 +641,8 @@ async function transactions() {
               "div",
               {
                 class: "transaction-card",
+                role: "button",
+                tabindex: "0",
                 "aria-label": `${transaction.counterparty || "Ohne Gegenpartei"} ${money(transaction.amount_cents)} Kategorie ändern`,
               },
               h(
@@ -688,8 +690,7 @@ async function transactions() {
                   : null,
               ),
             );
-            node.addEventListener("click", (event) => {
-              if (!event.target.closest(".category-tag")) return;
+            const openCategoryDialog = () => {
               const dialog = modal("Kategorie wählen");
               dialog.body.append(
                 h("p", { class: "small muted" }, transaction.counterparty),
@@ -743,6 +744,15 @@ async function transactions() {
                   ),
                 ),
               );
+            };
+            node.addEventListener("click", (event) => {
+              if (event.target.closest("details")) return;
+              openCategoryDialog();
+            });
+            node.addEventListener("keydown", (event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              openCategoryDialog();
             });
             if (!transaction.paypal_details?.length) return node;
             return h(
