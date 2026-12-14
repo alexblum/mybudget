@@ -479,7 +479,12 @@ async function dashboard() {
     );
     const card = h(
       "article",
-      { class: `category-card${category.remaining_cents < 0 ? " over" : ""}`, role: "button", tabindex: 0, "aria-label": `${category.name} Budget-Buchungen anzeigen` },
+      {
+        class: `category-card${category.remaining_cents < 0 ? " over" : ""}`,
+        role: "button",
+        tabindex: 0,
+        "aria-label": `${category.name} Budget-Buchungen anzeigen`,
+      },
       h(
         "div",
         { class: "category-top" },
@@ -764,7 +769,11 @@ async function transactions() {
                     h(
                       "div",
                       { class: "row" },
-                      h("strong", {}, detail.counterparty || "Ohne Händlerangabe"),
+                      h(
+                        "strong",
+                        {},
+                        detail.counterparty || "Ohne Händlerangabe",
+                      ),
                       h("strong", {}, money(detail.amount_cents)),
                     ),
                     h(
@@ -904,6 +913,17 @@ async function more() {
     h(
       "div",
       { class: "card", style: "margin-top:25px" },
+      h("h3", {}, "Passwort ändern"),
+      h(
+        "p",
+        { class: "small muted" },
+        "Andere Sitzungen werden dabei abgemeldet.",
+      ),
+      passwordForm(),
+    ),
+    h(
+      "div",
+      { class: "card", style: "margin-top:25px" },
       h(
         "div",
         { class: "row" },
@@ -932,6 +952,46 @@ async function more() {
         { class: "outline", icon: "logout" },
       ),
     ),
+  );
+}
+function passwordForm() {
+  const current = input("", {
+    type: "password",
+    autocomplete: "current-password",
+    required: true,
+  });
+  const next = input("", {
+    type: "password",
+    autocomplete: "new-password",
+    required: true,
+    minlength: 10,
+  });
+  const repeat = input("", {
+    type: "password",
+    autocomplete: "new-password",
+    required: true,
+    minlength: 10,
+  });
+  return form(
+    async () => {
+      if (next.value !== repeat.value)
+        throw new Error("Die beiden neuen Passwörter stimmen nicht überein.");
+      const result = await ctx.api("/api/auth/password", "POST", {
+        currentPassword: current.value,
+        newPassword: next.value,
+      });
+      csrf = result.csrf;
+      current.value = next.value = repeat.value = "";
+      notify("Passwort wurde geändert.");
+    },
+    h(
+      "div",
+      { class: "form-grid" },
+      field("Aktuelles Passwort", current),
+      field("Neues Passwort", next, "Mindestens 10 Zeichen."),
+      field("Neues Passwort wiederholen", repeat),
+    ),
+    h("button", { type: "submit", class: "primary" }, "Passwort ändern"),
   );
 }
 function menuItem(route, title, glyph, subtitle) {
