@@ -215,7 +215,7 @@ test("vollständiger lokaler Hauptpfad mit wiederaufnehmbarer Einrichtung", asyn
 
 test("wiederkehrende Zahlungsvorschläge zeigen Buchungsdaten statt DOM-Objekttext", async ({
   page,
-}) => {
+}, info) => {
   await page.goto("/");
   await page.getByLabel("Passwort", { exact: true }).fill(password);
   if (await page.getByLabel("Passwort wiederholen").isVisible()) {
@@ -233,22 +233,33 @@ test("wiederkehrende Zahlungsvorschläge zeigen Buchungsdaten statt DOM-Objektte
       (await fetch("/api/state", { headers: { "x-csrf-token": csrf } })).json(),
     { csrf: auth.csrf },
   );
+  const accountName = `Vorschau Giro ${info.project.name}`;
   const account = await page.evaluate(
-    async ({ csrf }) => {
+    async ({ csrf, accountName }) => {
       const response = await fetch("/api/accounts", {
         method: "POST",
         headers: { "content-type": "application/json", "x-csrf-token": csrf },
-        body: JSON.stringify({ name: "Vorschau Giro", type: "Giro" }),
+        body: JSON.stringify({ name: accountName, type: "Giro" }),
       });
       return response.json();
     },
-    { csrf: auth.csrf },
+    { csrf: auth.csrf, accountName },
   );
   const categoryId = state.categories.find(
     (category: { name: string }) => category.name === "Wohnen",
   ).id;
+  const itemName = `Vorschau Miete ${info.project.name}`;
+  const counterparty = `Vermieter Vorschau ${info.project.name}`;
   await page.evaluate(
-    async ({ csrf, accountId, categoryId, month, csv }) => {
+    async ({
+      csrf,
+      accountId,
+      categoryId,
+      month,
+      csv,
+      itemName,
+      counterparty,
+    }) => {
       const call = (url: string, body: object) =>
         fetch(url, {
           method: "POST",
@@ -256,12 +267,12 @@ test("wiederkehrende Zahlungsvorschläge zeigen Buchungsdaten statt DOM-Objektte
           body: JSON.stringify(body),
         });
       await call("/api/recurring-items", {
-        name: "Vorschau Miete",
+        name: itemName,
         amount_cents: 4250,
         interval: "monthly",
         first_due_date: `${month}-05`,
         category_id: categoryId,
-        counterparty_hint: "Vermieter Vorschau",
+        counterparty_hint: counterparty,
       });
       await call("/api/import/confirm", {
         account_id: accountId,
@@ -286,19 +297,26 @@ test("wiederkehrende Zahlungsvorschläge zeigen Buchungsdaten statt DOM-Objektte
       accountId: account.id,
       categoryId,
       month,
-      csv: `Datum;Betrag;Gegenpartei;Verwendungszweck\n05.${month.slice(5)}.${month.slice(0, 4)};-42,50;Vermieter Vorschau;Miete\n`,
+      itemName,
+      counterparty,
+      csv: `Datum;Betrag;Gegenpartei;Verwendungszweck\n05.${month.slice(5)}.${month.slice(0, 4)};-42,50;${counterparty};Miete\n`,
     },
   );
   await page.getByRole("button", { name: "Mehr", exact: true }).click();
   await page.getByRole("button", { name: "Feste Posten", exact: true }).click();
+  const card = page
+    .getByRole("heading", { name: itemName, exact: true })
+    .locator("..")
+    .locator("..")
+    .locator("..");
   await expect(
-    page.getByText("Mögliche Zahlung gefunden:", { exact: true }),
+    card.getByText("Mögliche Zahlung gefunden:", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("[object HTMLDivElement]", { exact: true }),
+    card.getByText("[object HTMLDivElement]", { exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByText("Vermieter Vorschau", { exact: true }),
+    card.getByText(counterparty, { exact: true }),
   ).toBeVisible();
 });
 

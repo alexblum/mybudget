@@ -279,7 +279,7 @@ export async function createApp(options: {
   now?: () => number;
 }) {
   const app = Fastify({
-    logger: false,
+    logger: process.env.LOG_REQUESTS === "1",
     bodyLimit: 24 * 1024 * 1024,
     ...(options.https ? { https: options.https } : {}),
   });
