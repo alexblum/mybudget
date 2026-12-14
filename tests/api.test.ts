@@ -47,6 +47,142 @@ test("private data requires login and password setup can only finish once", asyn
   }
 });
 
+test("password changes require authentication, current password and CSRF and revoke other sessions", async () => {
+  const app = await createApp({ dbPath: ":memory:" });
+  try {
+    const anonymous = await app.inject("/api/auth");
+    const anonHeaders = {
+      cookie: String(anonymous.headers["set-cookie"]).split(";")[0],
+      "x-csrf-token": anonymous.json().csrf,
+    };
+    const payload = {
+      currentPassword: "altes-passwort",
+      newPassword: "neues-passwort",
+    };
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/auth/password",
+          headers: anonHeaders,
+          payload,
+        })
+      ).statusCode,
+      401,
+    );
+    const setup = await app.inject({
+      method: "POST",
+      url: "/api/auth/setup",
+      headers: anonHeaders,
+      payload: { password: payload.currentPassword },
+    });
+    const headers = {
+      cookie: String(setup.headers["set-cookie"]).split(";")[0],
+      "x-csrf-token": setup.json().csrf,
+    };
+    const secondAuth = await app.inject("/api/auth");
+    const second = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      headers: {
+        cookie: String(secondAuth.headers["set-cookie"]).split(";")[0],
+        "x-csrf-token": secondAuth.json().csrf,
+      },
+      payload: { password: payload.currentPassword },
+    });
+    const secondHeaders = {
+      cookie: String(second.headers["set-cookie"]).split(";")[0],
+      "x-csrf-token": second.json().csrf,
+    };
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/auth/password",
+          headers: { cookie: headers.cookie },
+          payload,
+        })
+      ).statusCode,
+      403,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/auth/password",
+          headers,
+          payload: { ...payload, currentPassword: "falsches-passwort" },
+        })
+      ).statusCode,
+      401,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/auth/password",
+          headers,
+          payload: { ...payload, newPassword: "kurz" },
+        })
+      ).statusCode,
+      400,
+    );
+    const changed = await app.inject({
+      method: "POST",
+      url: "/api/auth/password",
+      headers,
+      payload,
+    });
+    assert.equal(changed.statusCode, 200, changed.body);
+    const newHeaders = {
+      cookie: String(changed.headers["set-cookie"]).split(";")[0],
+      "x-csrf-token": changed.json().csrf,
+    };
+    assert.equal(
+      (await app.inject({ url: "/api/state", headers: newHeaders })).statusCode,
+      200,
+    );
+    assert.equal(
+      (await app.inject({ url: "/api/state", headers })).statusCode,
+      401,
+    );
+    assert.equal(
+      (await app.inject({ url: "/api/state", headers: secondHeaders }))
+        .statusCode,
+      401,
+    );
+    const fresh = await app.inject("/api/auth");
+    const loginHeaders = {
+      cookie: String(fresh.headers["set-cookie"]).split(";")[0],
+      "x-csrf-token": fresh.json().csrf,
+    };
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/auth/login",
+          headers: loginHeaders,
+          payload: { password: payload.currentPassword },
+        })
+      ).statusCode,
+      401,
+    );
+    assert.equal(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/auth/login",
+          headers: loginHeaders,
+          payload: { password: payload.newPassword },
+        })
+      ).statusCode,
+      200,
+    );
+  } finally {
+    await app.close();
+  }
+});
+
 test("overlapping CSV imports preserve occurrence counts and manual assignments", async () => {
   const app = await createApp({ dbPath: ":memory:" });
   try {

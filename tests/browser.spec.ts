@@ -301,3 +301,34 @@ test("wiederkehrende Zahlungsvorschläge zeigen Buchungsdaten statt DOM-Objektte
     page.getByText("Vermieter Vorschau", { exact: true }),
   ).toBeVisible();
 });
+
+
+test("Passwort kann nach der Anmeldung geändert werden", async ({ page }) => {
+  const changedPassword = "NeuesSicheresPasswort2026";
+  await page.goto("/");
+  await page.getByLabel("Passwort", { exact: true }).fill(password);
+  if (await page.getByLabel("Passwort wiederholen").isVisible()) {
+    await page.getByLabel("Passwort wiederholen").fill(password);
+    await page.getByRole("button", { name: "Passwort festlegen" }).click();
+  } else {
+    await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Mehr", exact: true }).click();
+  await page.getByLabel("Aktuelles Passwort").fill(password);
+  await page.getByLabel("Neues Passwort", { exact: true }).fill(changedPassword);
+  await page.getByLabel("Neues Passwort wiederholen").fill("NichtGleich2026");
+  await page.getByRole("button", { name: "Passwort ändern" }).click();
+  await expect(page.getByText("Die beiden neuen Passwörter stimmen nicht überein.")).toBeVisible();
+  await page.getByLabel("Neues Passwort wiederholen").fill(changedPassword);
+  await page.getByRole("button", { name: "Passwort ändern" }).click();
+  await expect(page.getByText("Passwort wurde geändert.")).toBeVisible();
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await page.getByLabel("Passwort", { exact: true }).fill(changedPassword);
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await page.getByRole("button", { name: "Mehr", exact: true }).click();
+  await page.getByLabel("Aktuelles Passwort").fill(changedPassword);
+  await page.getByLabel("Neues Passwort", { exact: true }).fill(password);
+  await page.getByLabel("Neues Passwort wiederholen").fill(password);
+  await page.getByRole("button", { name: "Passwort ändern" }).click();
+  await expect(page.getByText("Passwort wurde geändert.")).toBeVisible();
+});

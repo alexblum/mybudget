@@ -449,6 +449,12 @@ export async function createApp(options: {
           });
           throw new HttpError(401, "Passwort ist falsch");
         }
+        requireThat(
+          get("SELECT value FROM settings WHERE key='password_hash'")?.value ===
+            storedHash,
+          "Passwort wurde geändert. Bitte erneut anmelden.",
+          401,
+        );
         failures.delete(req.ip);
       }
       const oldId = requestSessions.get(req)?.id;
@@ -459,6 +465,61 @@ export async function createApp(options: {
       reply.header("Set-Cookie", cookie(sessionId));
       return { authenticated: true, csrf: session.csrf };
     });
+  app.post("/api/auth/password", async (req, reply) => {
+    const body = object(req.body);
+    const currentPassword = text(body.currentPassword);
+    const newPassword = text(body.newPassword);
+    requireThat(
+      newPassword.length >= 10,
+      "Passwort muss mindestens 10 Zeichen haben",
+    );
+    const failure = failures.get(req.ip);
+    if (failure && now() - failure.start >= 900_000) failures.delete(req.ip);
+    requireThat(
+      (failures.get(req.ip)?.count ?? 0) < 5,
+      "Zu viele Login-Versuche. Nach 15 Minuten erneut versuchen.",
+      429,
+    );
+    const storedHash = get(
+      "SELECT value FROM settings WHERE key='password_hash'",
+    )?.value;
+    if (
+      storedHash === undefined ||
+      !(await bcrypt.compare(currentPassword, string(storedHash)))
+    ) {
+      const old = failures.get(req.ip);
+      failures.set(req.ip, {
+        count: (old?.count ?? 0) + 1,
+        start: old?.start ?? now(),
+      });
+      throw new HttpError(401, "Aktuelles Passwort ist falsch");
+    }
+    const hash = await bcrypt.hash(newPassword, 12);
+    const sessionId = requestSessions.get(req)?.id;
+    requireThat(
+      sessionId &&
+        sessions.get(sessionId) === requestSessions.get(req)?.session,
+      "Bitte erneut anmelden",
+      401,
+    );
+    const updated = run(
+      "UPDATE settings SET value=? WHERE key='password_hash' AND value=?",
+      hash,
+      storedHash,
+    );
+    requireThat(
+      updated.changes === 1,
+      "Passwort wurde bereits geändert. Bitte erneut anmelden.",
+      409,
+    );
+    failures.delete(req.ip);
+    sessions.clear();
+    const newSessionId = token();
+    const session = { csrf: token(), authenticated: true, touched: now() };
+    sessions.set(newSessionId, session);
+    reply.header("Set-Cookie", cookie(newSessionId));
+    return { authenticated: true, csrf: session.csrf };
+  });
   app.post("/api/auth/logout", async (req, reply) => {
     const sessionId = requestSessions.get(req)?.id;
     if (sessionId) sessions.delete(sessionId);
