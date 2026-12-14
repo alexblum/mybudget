@@ -94,15 +94,6 @@ export function importPanel(ctx, onImported = async () => {}) {
     accept: ".csv,text/csv,text/plain",
     required: true,
   });
-  const parser = select(
-    [
-      { value: "generic", label: "Konfigurierbare CSV" },
-      { value: "ing-de", label: "ING Deutschland Umsatzanzeige" },
-      { value: "sparkasse-camt52", label: "Sparkasse CAMT52 v8" },
-      { value: "paypal-de", label: "PayPal Deutschland Aktivitäten" },
-    ],
-    ctx.state.accounts.length ? "generic" : "paypal-de",
-  );
   const delimiter = select(
     [
       { value: ";", label: "Semikolon (;)" },
@@ -142,7 +133,6 @@ export function importPanel(ctx, onImported = async () => {}) {
   const previewContainer = h("div");
   const result = h("div", { role: "status" });
   const profileStatus = h("p", { class: "small muted" });
-  const paypalInstructions = h("div");
   const accountField = field("Zielkonto", account);
   const accountNotice = h("div");
   const config = () => ({
@@ -154,64 +144,18 @@ export function importPanel(ctx, onImported = async () => {}) {
       Object.entries(columns).map(([key, node]) => [key, node.value]),
     ),
   });
-  const applyParserDefaults = (useDefaults = true) => {
-    const paypal = parser.value === "paypal-de";
-    accountField.style.display = paypal ? "none" : "";
-    account.disabled = paypal || !ctx.state.accounts.length;
-    account.required = !paypal;
-    settings.style.display = paypal ? "none" : "";
-    profileStatus.hidden = paypal || !ctx.state.accounts.length;
-    for (const control of [
-      delimiter,
-      dateFormat,
-      decimalFormat,
-      ...Object.values(columns),
-    ])
-      control.disabled = paypal;
+  const updateAccountNotice = () => {
+    account.disabled = !ctx.state.accounts.length;
+    account.required = false;
+    settings.style.display = ctx.state.accounts.length ? "" : "none";
+    profileStatus.hidden = !ctx.state.accounts.length;
     accountNotice.replaceChildren();
-    if (!paypal && !ctx.state.accounts.length)
-      accountNotice.append(
-        empty(
-          "Für Bankbuchungen zuerst ein Konto anlegen",
-          "PayPal-Details kannst du schon ohne Konto importieren. Für Bankbuchungen brauchst du ein Zielkonto.",
-          action("Konten verwalten", () => ctx.navigate("accounts"), {
-            class: "outline",
-          }),
-        ),
-      );
-    paypalInstructions.replaceChildren();
-    if (paypal)
-      paypalInstructions.append(
-        h(
-          "div",
-          { class: "notice" },
-          h(
-            "div",
-            {},
-            h("strong", {}, "PayPal ergänzt deine Bankbuchungen"),
-            h(
-              "p",
-              {},
-              "Die Bankbuchung bleibt deine Ausgabe oder Einnahme und behält ihre Kategorie. PayPal liefert Händler, Verwendungszweck und Transaktionscodes – ohne eigenes Konto und ohne zusätzliche Budgetbuchung.",
-            ),
-            h(
-              "p",
-              {},
-              "Eindeutige Treffer werden automatisch verknüpft, unabhängig von der Importreihenfolge. Mehrdeutige oder fehlende Treffer prüfst du unten. Nicht zugeordnete Zahlungen, auch Kreditkäufe, bleiben sichtbar und zählen nicht ins Budget.",
-            ),
-          ),
-        ),
-      );
-    if (
-      useDefaults &&
-      ["ing-de", "sparkasse-camt52", "paypal-de"].includes(parser.value)
-    ) {
-      delimiter.value = paypal ? "," : ";";
-      encoding.value = parser.value === "ing-de" ? "windows-1252" : "utf-8";
-      dateFormat.value = "DD.MM.YYYY";
-      decimalFormat.value = ",";
-    }
-    invalidate();
+    if (!ctx.state.accounts.length)
+      accountNotice.append(empty(
+        "Für Bankbuchungen zuerst ein Konto anlegen",
+        "PayPal-Details kannst du schon ohne Konto importieren.",
+        action("Konten verwalten", () => ctx.navigate("accounts"), { class: "outline" }),
+      ));
   };
   const loadProfile = () => {
     const profile = saved();
@@ -225,7 +169,7 @@ export function importPanel(ctx, onImported = async () => {}) {
     profileStatus.textContent = profile
       ? "Gespeichertes Import-Profil dieses Kontos geladen."
       : "Noch kein Profil. Die Einstellungen werden erst mit dem bestätigten Import gespeichert.";
-    applyParserDefaults(!profile);
+    updateAccountNotice();
     invalidate();
   };
   const invalidate = () => {
@@ -233,7 +177,6 @@ export function importPanel(ctx, onImported = async () => {}) {
     previewContainer.replaceChildren();
   };
   account.addEventListener("change", loadProfile);
-  parser.addEventListener("change", applyParserDefaults);
   file.addEventListener("change", () => {
     fileData = null;
     filename = "";
@@ -241,7 +184,6 @@ export function importPanel(ctx, onImported = async () => {}) {
     result.replaceChildren();
   });
   for (const control of [
-    parser,
     delimiter,
     encoding,
     dateFormat,
@@ -257,21 +199,15 @@ export function importPanel(ctx, onImported = async () => {}) {
       "div",
       { class: "form-grid" },
       accountField,
-      field(
-        "CSV-Format",
-        parser,
-        "Für den ING-Export werden Metadaten vor der Buchungstabelle automatisch übersprungen.",
-      ),
+      h("p", { class: "small muted" }, "Das CSV-Format und die Zeichenkodierung werden automatisch erkannt."),
       field(
         "CSV-Datei",
         file,
         "Die Datei wird ausschließlich auf deinem eigenen Server verarbeitet.",
       ),
-      field("Zeichenkodierung", encoding),
     ),
     profileStatus,
     accountNotice,
-    paypalInstructions,
   );
   const settings = h(
     "div",
@@ -334,8 +270,6 @@ export function importPanel(ctx, onImported = async () => {}) {
   );
   const importer = form(
     async () => {
-      if (parser.value !== "paypal-de" && !account.value)
-        throw new Error("Bitte zuerst ein Konto für die Bankbuchungen anlegen.");
       if (!file.files?.[0])
         throw new Error("Bitte zuerst eine CSV-Datei auswählen.");
       if (!fileData) {
@@ -344,12 +278,11 @@ export function importPanel(ctx, onImported = async () => {}) {
         filename = chosen.name;
       }
       const request = {
-        ...(parser.value === "paypal-de"
-          ? { config: { encoding: encoding.value } }
-          : { account_id: Number(account.value), config: config() }),
+        ...(account.value ? { account_id: Number(account.value) } : {}),
+        config: config(),
         filename,
         content_base64: fileData,
-        parser_id: parser.value,
+        parser_id: "auto",
       };
       const data = await ctx.api("/api/import/preview", "POST", request);
       payload = request;
@@ -357,6 +290,7 @@ export function importPanel(ctx, onImported = async () => {}) {
         "section",
         { class: "card" },
         h("h2", {}, "Import-Vorschau"),
+        h("p", { class: "small muted" }, `Erkanntes Format: ${{ "generic": "Konfigurierbare CSV", "ing-de": "ING Deutschland", "sparkasse-camt52": "Sparkasse CAMT52", "paypal-de": "PayPal Deutschland" }[data.parser_id]}`),
         h(
           "p",
           { class: "small muted" },
@@ -368,7 +302,7 @@ export function importPanel(ctx, onImported = async () => {}) {
           (data.rows || [])
             .slice(0, 10)
             .map((row) =>
-              parser.value === "paypal-de"
+              data.parser_id === "paypal-de"
                 ? paypalDetail(row)
                 : transactionPreview(
                     { ...row, account_id: Number(account.value) },
@@ -379,7 +313,7 @@ export function importPanel(ctx, onImported = async () => {}) {
         h(
           "p",
           { class: "small muted" },
-          parser.value === "paypal-de"
+          data.parser_id === "paypal-de"
             ? `${data.new_count ?? "–"} neue PayPal-Details · ${data.skipped_count ?? "–"} bereits vorhanden · keine zusätzlichen Budgetbuchungen`
             : `${data.new_count ?? "–"} neu · ${data.skipped_count ?? "–"} bereits vorhanden · ${data.uncategorized_count ?? "–"} nicht kategorisiert`,
         ),
@@ -409,7 +343,7 @@ export function importPanel(ctx, onImported = async () => {}) {
                   h(
                     "p",
                     {},
-                    confirmed.parser_id === "paypal-de"
+                    data.parser_id === "paypal-de"
                       ? `${response.skipped_count} übersprungen (Duplikate) · ${response.linked_count ?? 0} verknüpft · ${response.unmatched_count ?? 0} nicht zugeordnet · keine zusätzlichen Budgetbuchungen`
                       : `${response.skipped_count} übersprungen (Duplikate) · ${response.uncategorized_count} nicht kategorisiert`,
                   ),
@@ -418,7 +352,7 @@ export function importPanel(ctx, onImported = async () => {}) {
             );
             previewContainer.replaceChildren();
             payload = null;
-            if (parser.value !== "paypal-de")
+            if (data.parser_id !== "paypal-de")
               profileStatus.textContent =
                 "Import-Profil dieses Kontos gespeichert.";
             notify("Import abgeschlossen.");
@@ -568,7 +502,7 @@ function paypalReview(ctx) {
         : [
             empty(
               "Noch keine PayPal-Details importiert.",
-              "Wähle oben das PayPal-Format und importiere deinen Aktivitätenexport. Ein eigenes PayPal-Konto ist nicht nötig.",
+              "Importiere oben deinen PayPal-Aktivitätenexport. Das Format wird automatisch erkannt; ein eigenes PayPal-Konto ist nicht nötig.",
             ),
           ]),
     );

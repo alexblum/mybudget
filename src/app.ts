@@ -5,7 +5,7 @@ import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { openDatabase, atomic } from "./db.js";
-import { parserRegistry, type ParserConfig } from "./parser.js";
+import { detectCSVFormat, parserRegistry, type ParserConfig } from "./parser.js";
 import { paypalStore } from "./paypal.js";
 import {
   matchRule,
@@ -916,35 +916,35 @@ export async function createApp(options: {
 
   function importInput(value: unknown) {
     const body = object(value);
-    const parserId =
-      body.parser_id === undefined
-        ? "generic"
-        : choice(body.parser_id, ["generic", "ing-de", "sparkasse-camt52", "paypal-de"]);
-    const accountId = parserId === "paypal-de" ? null : id(body.account_id);
-    if (accountId !== null)
-      requireThat(
-        get("SELECT id FROM account WHERE id=?", accountId),
-        "Konto nicht gefunden",
-      );
     const content = string(body.content_base64, 24 * 1024 * 1024);
     requireThat(
       content.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(content),
       "Ungültige Base64-Datei",
     );
-    const config: ParserConfig = parserId === "paypal-de" ? {
+    const buffer = Buffer.from(content, "base64");
+    const requested = body.parser_id === undefined ? "generic" : choice(body.parser_id, ["auto", "generic", "ing-de", "sparkasse-camt52", "paypal-de"]);
+    const initialConfig: ParserConfig = requested === "paypal-de" ? {
       delimiter: ",",
       encoding: choice(object(body.config).encoding, ["utf-8", "windows-1252"]),
       date_format: "DD.MM.YYYY",
       decimal_format: ",",
       column_mapping: { booking_date: "Datum", amount_cents: "Netto", counterparty: "Name", purpose: "Beschreibung" },
     } : parserConfig(body.config);
+    const detected = requested === "auto" ? detectCSVFormat(buffer, initialConfig) : { parser: parserRegistry.get(requested), config: initialConfig };
+    const parserId = detected.parser.id;
+    if (parserId !== "paypal-de") requireThat(body.account_id !== undefined, "Bitte zuerst ein Konto für die Bankbuchungen anlegen.");
+    const config = detected.config;
+    const accountId = parserId === "paypal-de" ? null : id(body.account_id);
+    if (accountId !== null)
+      requireThat(
+        get("SELECT id FROM account WHERE id=?", accountId),
+        "Konto nicht gefunden",
+      );
     return {
       account_id: accountId,
       config,
       parser_id: parserId,
-      rows: parserRegistry
-        .get(parserId)
-        .parse(Buffer.from(content, "base64"), config),
+      rows: detected.parser.parse(buffer, config),
     };
   }
   app.put("/api/profiles/:id", async (req) => {
@@ -968,9 +968,10 @@ export async function createApp(options: {
     );
     return { ok: true };
   });
-  app.post("/api/import/preview", async (req) => ({
-    rows: importInput(req.body).rows.slice(0, 10),
-  }));
+  app.post("/api/import/preview", async (req) => {
+    const input = importInput(req.body);
+    return { parser_id: input.parser_id, rows: input.rows.slice(0, 10) };
+  });
   app.post("/api/import/confirm", async (req) => {
     const body = object(req.body),
       filename = text(body.filename),

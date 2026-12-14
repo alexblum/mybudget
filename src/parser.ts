@@ -779,3 +779,36 @@ parserRegistry.register(genericParser);
 parserRegistry.register(ingParser);
 parserRegistry.register(sparkasseParser);
 parserRegistry.register(paypalParser);
+
+/** Identify the format from its header before parsing any transaction data. */
+export function detectCSVFormat(input: Buffer, config: ParserConfig): { parser: CSVParser; config: ParserConfig } {
+  let encoding = "utf-8";
+  let text: string;
+  try {
+    text = decode(input, encoding);
+  } catch (error) {
+    if (!(error instanceof ParserError) || error.code !== "INVALID_ENCODING") throw error;
+    encoding = "windows-1252";
+    text = decode(input, encoding);
+  }
+  const resolved = { ...config, encoding };
+  if (!text.trim()) throw new ParserError("EMPTY_FILE", 1, "CSV-Datei ist leer.");
+  if (text.includes("Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Saldo;Währung;Betrag;Währung"))
+    return { parser: ingParser, config: resolved };
+  const firstLine = text.replace(/^\uFEFF/u, "").split(/\r\n|\r|\n/u).find((line) => line.trim()) ?? "";
+  const header = (delimiter: string): string[] => {
+    try {
+      return (parse(firstLine, { delimiter, trim: true }) as string[][])[0] ?? [];
+    } catch {
+      return [];
+    }
+  };
+  const has = (names: string[], required: string[]) => required.every((name) => names.includes(name));
+  if (has(header(","), ["Datum", "Beschreibung", "Währung", "Netto", "Entgelt", "Transaktionscode", "Name", "Rechnungsnummer", "Zugehöriger Transaktionscode"]))
+    return { parser: paypalParser, config: resolved };
+  if (has(header(";"), ["Buchungstag", "Buchungstext", "Verwendungszweck", "Beguenstigter/Zahlungspflichtiger", "Betrag", "Info"]))
+    return { parser: sparkasseParser, config: resolved };
+  if (has(header(config.delimiter), Object.values(config.column_mapping)))
+    return { parser: genericParser, config: resolved };
+  throw new ParserError("MISSING_COLUMN", 1, "Dateiformat nicht erkannt. Bitte eine unterstützte CSV-Datei oder ein passendes Import-Profil verwenden.");
+}
