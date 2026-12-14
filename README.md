@@ -51,14 +51,14 @@ Dann `https://192.168.178.20:3000` öffnen und über das Browsermenü „Zum Sta
 
 ## CSV und Import
 
-Zielkonto wählen, Datei wählen, Trennzeichen, Encoding (`utf-8`/`windows-1252`), Datum, Dezimaltrennzeichen und Spaltennamen zuordnen. Beträge müssen vorzeichenbehaftet sein: positiv Eingang, negativ Ausgang. Vorschau prüfen und ausdrücklich bestätigen. Das Profil wird pro Konto gespeichert. Ein fehlerhafter Import schreibt keine Teilbuchungen.
+Datei und für Bankbuchungen das Zielkonto wählen. ING-, Sparkassen- und PayPal-Exporte sowie CSV-Dateien passend zum Import-Profil werden anhand ihrer Kopfzeilen automatisch erkannt; UTF-8 und Windows-1252 werden automatisch unterschieden. Bei unbekanntem Format erscheint eine Fehlermeldung. Für generische CSV-Dateien lassen sich Trennzeichen, Datum, Dezimaltrennzeichen und Spaltennamen im Import-Profil einstellen. Beträge müssen vorzeichenbehaftet sein: positiv Eingang, negativ Ausgang. Vorschau prüfen und ausdrücklich bestätigen. Das Profil wird pro Konto gespeichert. Ein fehlerhafter Import schreibt keine Teilbuchungen.
 
 Der Hash enthält Konto, Datum, Centbetrag, Gegenpartei und Verwendungszweck. Identische Vorkommen werden gezählt: zwei vorhandene und drei in der Datei ergeben eine neue Buchung. Echte identische Buchungen, die nie gemeinsam in einer Datei vorkommen, sind anhand dieser Informationen nicht unterscheidbar. Solche Zeiträume gemeinsam exportieren. Keine automatische externe Bankanbindung.
 Der Assistent hat sechs Bildschirme: Konten, Historienimport, Gegenparteigruppen, Einkommen/feste Kosten/Umbuchungen, Startbudget und Zusammenfassung. „Später fortsetzen“ speichert den Schritt; bestätigte Aktionen und übersprungene Vorschläge bleiben auf dem Server erhalten. Unter „Mehr“ lässt er sich erneut öffnen, etwa für ein zusätzliches Konto. Neue CSV-Profile werden je Zielkonto gespeichert und beim nächsten Import wiederverwendet. Regelvorschläge und deren tatsächliche Treffer vor dem Bestätigen prüfen.
 
 ### PayPal importieren und abgleichen
 
-1. Im CSV-Import „PayPal Deutschland Aktivitäten“ wählen. Ein separates PayPal-Konto ist nicht erforderlich. Den deutschen Transaktionsübersicht-Export hochladen; UTF-8 ist Standard, Windows-1252 ist auswählbar.
+1. Den deutschen PayPal-Transaktionsübersicht-Export im CSV-Import hochladen; das Format wird automatisch erkannt. Ein separates PayPal-Konto ist nicht erforderlich.
 2. Vorschau prüfen und bestätigen. Die PayPal-Zeilen werden als Zusatzinformationen gespeichert, niemals als eigene Budgetbuchungen. Wiederholte Exporte werden anhand des Transaktionscodes erkannt; widersprüchliche Daten brechen den Import atomar ab.
 3. Eindeutige Zuordnungen zu Bankbuchungen entstehen automatisch nach jedem Bank- oder PayPal-Import. Betrag, Richtung, PayPal-Bankfinanzierung beziehungsweise Auszahlung, Datumsabstand (höchstens 14 Tage) und verfügbare Händlerangaben dienen dem Abgleich. Bei mehreren möglichen Treffern wird keine Zuordnung erzwungen.
 4. Die Kontobuchung trägt „PayPal verknüpft“. Aufklappbare Details zeigen Händler, PayPal-Datum, Beschreibung, Rechnung und Transaktionscodes. Bankbetrag, Bankdatum und Kategorie bleiben unverändert.
